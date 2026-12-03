@@ -28,6 +28,33 @@ final class MultiSelectionFileActionTests: XCTestCase {
         XCTAssertEqual(actions.previewPanel(panel, previewItemAt: 1)?.previewItemURL, URL(fileURLWithPath: paths[1]))
     }
 
+    func testLargeBatchDeleteKeepsBothButtonsVisibleAndPathsScrollable() throws {
+        _ = NSApplication.shared
+        let directory = "/fixture/" + String(repeating: "deep-directory/", count: 12)
+        let urls = (1...186).map { URL(fileURLWithPath: directory + "report-\($0).txt") }
+        let alert = FileActionState.deletionAlert(for: urls)
+        alert.layout()
+
+        XCTAssertEqual(alert.messageText, "要永久删除 186 个项目吗？")
+        XCTAssertTrue(alert.informativeText.contains("无法撤销"))
+        XCTAssertLessThan(alert.window.frame.height, 450)
+        XCTAssertEqual(alert.buttons.map(\.title), ["取消", "永久删除"])
+        XCTAssertTrue(alert.window.defaultButtonCell === alert.buttons.first?.cell)
+        let contentView = try XCTUnwrap(alert.window.contentView)
+        for button in alert.buttons {
+            XCTAssertTrue(button.isEnabled)
+            XCTAssertTrue(contentView.bounds.contains(button.convert(button.bounds, to: contentView)))
+        }
+
+        let scrollView = try XCTUnwrap(alert.accessoryView as? NSScrollView)
+        let pathListView = try XCTUnwrap(scrollView.documentView as? NSTextView)
+        XCTAssertEqual(pathListView.string.components(separatedBy: "\n"), urls.map(\.path))
+        XCTAssertFalse(pathListView.isEditable)
+        let top = scrollView.documentVisibleRect.minY
+        pathListView.scrollRangeToVisible(NSRange(location: pathListView.string.utf16.count, length: 0))
+        XCTAssertGreaterThan(scrollView.documentVisibleRect.minY, top)
+    }
+
     func testBatchDeleteCancelsOnceAndProtectsReplacementAfterConfirmation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

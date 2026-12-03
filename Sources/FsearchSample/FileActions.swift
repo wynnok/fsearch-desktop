@@ -299,11 +299,21 @@ final class FileActionState: NSObject, ObservableObject, @preconcurrency QLPrevi
 
     static func deletionAlert(for urls: [URL]) -> NSAlert {
         if urls.count == 1 { return deletionAlert(for: urls[0]) }
-        let alert = deletionAlert(for: urls.first ?? URL(fileURLWithPath: "/"))
-        alert.messageText = "要永久删除 \(urls.count) 个项目吗？"
-        alert.informativeText = "此操作不会移到废纸篓，无法撤销。文件夹中的所有项目也会被删除。\n\n"
-            + urls.map(\.path).joined(separator: "\n")
-        return alert
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 160))
+        scrollView.borderType = .bezelBorder
+        scrollView.hasVerticalScroller = true
+
+        let pathListView = NSTextView(frame: scrollView.contentView.bounds)
+        pathListView.isEditable = false
+        pathListView.isVerticallyResizable = true
+        pathListView.autoresizingMask = [.width]
+        pathListView.textContainer?.widthTracksTextView = true
+        pathListView.textContainerInset = NSSize(width: 5, height: 5)
+        pathListView.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        pathListView.string = urls.map(\.path).joined(separator: "\n")
+        pathListView.setAccessibilityLabel("待永久删除的项目路径")
+        scrollView.documentView = pathListView
+        return deletionAlert(title: "要永久删除 \(urls.count) 个项目吗？", accessoryView: scrollView)
     }
 
     private static func presentBatchDeletionConfirmation(_ urls: [URL], _ window: NSWindow?, _ decision: @escaping @MainActor (Bool) -> Void) {
@@ -317,10 +327,16 @@ final class FileActionState: NSObject, ObservableObject, @preconcurrency QLPrevi
     }
 
     static func deletionAlert(for url: URL) -> NSAlert {
+        deletionAlert(title: "要永久删除“\(url.lastPathComponent)”吗？", path: url.path)
+    }
+
+    private static func deletionAlert(title: String, path: String? = nil, accessoryView: NSView? = nil) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .critical
-        alert.messageText = "要永久删除“\(url.lastPathComponent)”吗？"
-        alert.informativeText = "此操作不会移到废纸篓，无法撤销。文件夹中的所有项目也会被删除。\n\n\(url.path)"
+        alert.messageText = title
+        alert.informativeText = "此操作不会移到废纸篓，无法撤销。文件夹中的所有项目也会被删除。"
+        if let path { alert.informativeText += "\n\n\(path)" }
+        alert.accessoryView = accessoryView
         alert.addButton(withTitle: "取消")
         let delete = alert.addButton(withTitle: "永久删除")
         delete.hasDestructiveAction = true
